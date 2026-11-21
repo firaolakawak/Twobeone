@@ -25,8 +25,30 @@
 .daily-faith-reset-time svg { width: 1rem; height: 1rem; margin-top: .08rem; flex: 0 0 auto; }
 .daily-faith-reset-time time { color: var(--glass-foreground); }
 .dashboard-quest-reset { margin-top: .4rem; }
+.daily-faith-shared-action { display: grid; gap: .75rem; padding: 1rem; }
+.daily-faith-shared-action > h3,
+.daily-faith-shared-action > p { margin: 0; }
+.daily-faith-history { display: block; margin-top: 1rem; color: var(--glass-foreground); }
+.daily-faith-history-content { display: grid; gap: .75rem; padding-top: .9rem; }
+.daily-faith-history-list { display: grid; gap: .65rem; max-height: min(28rem, 55vh); margin: 0; padding: 0 .15rem 0 0; list-style: none; overflow: auto; }
+.daily-faith-history-list > li { display: grid; gap: .65rem; padding: .85rem; border: 1px solid var(--glass-border); border-radius: .9rem; background: var(--glass-solid); }
+.daily-faith-history-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--glass-muted); }
+.daily-faith-history-status { color: var(--glass-warning); text-align: end; }
+.daily-faith-history-status.is-earned { color: var(--glass-success); }
+.daily-faith-history-title { display: flex; align-items: center; gap: .65rem; }
+.daily-faith-history-title > span { font-size: 1.5rem; }
+.daily-faith-history-title h4,
+.daily-faith-history-title p { margin: 0; }
+.daily-faith-history-title p { color: var(--glass-muted); }
+.daily-faith-history-answers { padding-top: .55rem; border-top: 1px solid var(--glass-border); }
+.daily-faith-history-answers dl { display: grid; gap: .5rem; margin: .65rem 0 0; }
+.daily-faith-history-answers dl > div { display: grid; grid-template-columns: minmax(5rem, .35fr) minmax(0, 1fr); gap: .6rem; }
+.daily-faith-history-answers dd { margin: 0; color: var(--glass-muted); }
 
 @container (max-width: 20rem) {
   .daily-faith-progress-list li { grid-template-columns: 1.5rem minmax(0, 1fr); }
   .daily-faith-progress-list li > .tbo-caption { grid-column: 2; text-align: start; }
+  .daily-faith-history-heading { align-items: flex-start; flex-direction: column; gap: .25rem; }
+  .daily-faith-history-status { text-align: start; }
+  .daily-faith-history-answers dl > div { grid-template-columns: 1fr; gap: .15rem; }
 }

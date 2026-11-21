@@ -8,6 +8,7 @@ import { CharacterHouseIllustration } from './CharacterHouseIllustration';
 import { CHARACTER_HOUSE_GOAL, CHARACTER_HOUSE_STAGES, getHouseJourneyStage, safeHouseBlocks, SIMPLE_HOUSE_OPTIONS } from '../data/characterHouseJourney';
 import { HOME_DEFINITIONS, type HomeType } from '../data/legacyCharacterHouse';
 import { simpleCharacterHouseMessages } from '../locales/simpleCharacterHouse';
+import { useDailyFaithChallengeSync } from '../hooks/useDailyFaithChallengeSync';
 import { useUiCopy } from '../utils/uiTranslation';
 import api from '../utils/api';
 import '../styles/simple-character-house.css';
@@ -124,6 +125,8 @@ function SharedCharacterHouse({ onBack, onOpenChallenge, onConnect, currentUserI
       if (mounted.current && request === sequence.current) setLoading(false);
     }
   }, [connected, accept]);
+  const syncKey = connected ? [currentUserId, partnerId].sort().join(':') : null;
+  useDailyFaithChallengeSync(syncKey, () => { void refresh(); });
 
   useEffect(() => {
     mounted.current = true;

@@ -3,6 +3,7 @@ import { useProfileLanguage } from "./hooks/useProfileLanguage";
 import { useUiCopy, UI_LOCALES } from './utils/uiTranslation';
 import { shellMessages } from './locales/shell';
 import { dailyFaithChallengeMessages } from './locales/dailyFaithChallenge';
+import { announceDailyFaithChallengeUpdate } from './hooks/useDailyFaithChallengeSync';
 import {
   useState,
   useEffect,
@@ -597,6 +598,7 @@ export default function App() {
         newNotifications.forEach((notification: any) => {
           const notificationCopy = getNotificationCopy(notification, getCurrentLanguage());
           if (notification.type === 'faith_challenge') {
+            announceDailyFaithChallengeUpdate();
             toast.info(notificationCopy.title, {
               description: notificationCopy.message,
               duration: 8000,

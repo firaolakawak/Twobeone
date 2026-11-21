@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dailyFaithChallengeApi, DailyFaithChallengeError, type DailyFaithChallengeState, type DailyFaithSubmission } from '../utils/dailyFaithChallengeApi';
+import { useDailyFaithChallengeSync } from './useDailyFaithChallengeSync';
 
-export function useDailyFaithChallenge(enabled: boolean) {
+export function useDailyFaithChallenge(enabled: boolean, syncKey: string | null = null) {
   const [challenge, setChallenge] = useState<DailyFaithChallengeState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorOperation, setErrorOperation] = useState<'load' | 'save' | 'complete' | null>(null);
@@ -31,6 +32,7 @@ export function useDailyFaithChallenge(enabled: boolean) {
       if (current === sequence.current) { reading.current = null; if (mounted.current) setLoading(false); }
     }
   }, [enabled]);
+  const publishUpdate = useDailyFaithChallengeSync(syncKey, () => { void refresh(); });
 
   useEffect(() => {
     mounted.current = true;
@@ -79,7 +81,11 @@ export function useDailyFaithChallenge(enabled: boolean) {
     setSaving(true); setLoading(false); setError(null); setErrorOperation(null);
     try {
       const result = await work();
-      if (mounted.current && current === sequence.current) { setChallenge(result); return true; }
+      if (mounted.current && current === sequence.current) {
+        setChallenge(result);
+        publishUpdate();
+        return true;
+      }
     } catch (reason) {
       if (mounted.current && current === sequence.current) {
         setError(reason instanceof DailyFaithChallengeError ? reason.code : operation);

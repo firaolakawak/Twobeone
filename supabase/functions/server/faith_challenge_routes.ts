@@ -15,15 +15,15 @@ const errors: Record<string, { status: number; message: string }> = {
 };
 
 export function registerFaithChallengeRoutes(app: any, dependencies: ChallengeDependencies) {
-  for (const action of ['today', 'submit', 'complete'] as const) {
-    app[action === 'today' ? 'get' : 'post'](`/make-server-6d579fee/faith-challenge/${action}`, async (c: any) => {
+  for (const action of ['today', 'history', 'submit', 'complete'] as const) {
+    app[action === 'today' || action === 'history' ? 'get' : 'post'](`/make-server-6d579fee/faith-challenge/${action}`, async (c: any) => {
       c.header('Cache-Control', 'no-store');
       try {
         const userId = await dependencies.getUserFromToken(c.req.header('Authorization') ?? null);
         if (!userId) return c.json({ error: 'Unauthorized', code: 'unauthorized' }, 401);
 
         let payload: Record<string, unknown> = {};
-        if (action !== 'today') {
+        if (action === 'submit' || action === 'complete') {
           try { payload = await c.req.json(); } catch {
             return c.json({ error: errors.invalid_submission.message, code: 'invalid_submission' }, 400);
           }
@@ -41,14 +41,20 @@ export function registerFaithChallengeRoutes(app: any, dependencies: ChallengeDe
           };
         }
 
-        const { data, error } = await dependencies.rpc('daily_faith_challenge', {
-          p_user_id: userId, p_action: action, p_payload: payload,
-        });
+        const { data, error } = action === 'history'
+          ? await dependencies.rpc('daily_faith_challenge_history', { p_user_id: userId })
+          : await dependencies.rpc('daily_faith_challenge', {
+              p_user_id: userId, p_action: action, p_payload: payload,
+            });
         if (error || !data) throw error || new Error('Empty daily challenge response');
         if (data.code) {
           const issue = errors[data.code];
           if (!issue) throw new Error('Unknown daily challenge response');
           return c.json({ error: issue.message, code: data.code }, issue.status);
+        }
+        if (action === 'history') {
+          if (!Array.isArray(data.history)) throw new Error('Missing daily challenge history');
+          return c.json({ history: data.history });
         }
         if (!data.challenge) throw new Error('Missing daily challenge');
         // The transaction returns a notice only for the first saved submission.

@@ -11,11 +11,11 @@ const dependencies = {
 };
 let app: Hono;
 
-function request(action: 'today' | 'submit' | 'complete', body?: unknown, authorization = 'Bearer verified-token') {
+function request(action: 'today' | 'history' | 'submit' | 'complete', body?: unknown, authorization = 'Bearer verified-token') {
   return app.request(`/make-server-6d579fee/faith-challenge/${action}`, {
-    method: action === 'today' ? 'GET' : 'POST',
+    method: action === 'today' || action === 'history' ? 'GET' : 'POST',
     headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-    ...(action === 'today' ? {} : { body: JSON.stringify(body) }),
+    ...(action === 'today' || action === 'history' ? {} : { body: JSON.stringify(body) }),
   });
 }
 
@@ -29,7 +29,7 @@ describe('daily faith challenge HTTP boundary', () => {
     registerFaithChallengeRoutes(app, dependencies);
   });
 
-  it.each(['today', 'submit', 'complete'] as const)('requires verified authentication for %s', async (action) => {
+  it.each(['today', 'history', 'submit', 'complete'] as const)('requires verified authentication for %s', async (action) => {
     dependencies.getUserFromToken.mockResolvedValue(null);
     const response = await request(action, { day: challenge.day, missionId: challenge.missionId, choice: 1 });
     expect(response.status).toBe(401);
@@ -44,6 +44,17 @@ describe('daily faith challenge HTTP boundary', () => {
     expect(await response.json()).toEqual({ challenge });
     expect(dependencies.rpc).toHaveBeenCalledWith('daily_faith_challenge', {
       p_user_id: 'authenticated-user', p_action: 'today', p_payload: {},
+    });
+  });
+
+  it('loads a bounded history through the private authenticated RPC', async () => {
+    const history = [{ day: challenge.day, missionId: challenge.missionId }];
+    dependencies.rpc.mockResolvedValueOnce({ data: { history }, error: null });
+    const response = await request('history');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ history });
+    expect(dependencies.rpc).toHaveBeenCalledWith('daily_faith_challenge_history', {
+      p_user_id: 'authenticated-user',
     });
   });
 

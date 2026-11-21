@@ -17,6 +17,7 @@ const houseMigration = await readFile(new URL('../../../migrations/2026091723000
 const completionMigration = await readFile(new URL('../../../migrations/20260917233000_character_house_completion_and_design_updates.sql', import.meta.url), 'utf8');
 const partnerStatusMigration = await readFile(new URL('../../../migrations/20260927120000_character_house_partner_completion_status.sql', import.meta.url), 'utf8');
 const abuDhabiMidnightMigration = await readFile(new URL('../../../migrations/20260928120000_daily_faith_challenge_abu_dhabi_midnight.sql', import.meta.url), 'utf8');
+const historyMigration = await readFile(new URL('../../../migrations/20261121104500_daily_faith_challenge_history.sql', import.meta.url), 'utf8');
 const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
   '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004'];
 const [a, b, c, d] = ids;
@@ -25,6 +26,9 @@ const check = (name, fn) => async () => { await fn(); checks++; console.log(`PAS
 const rpc = async (user, action = 'today', payload = {}) => (
   await db.query('select public.daily_faith_challenge($1::uuid, $2, $3::jsonb) as value', [user, action, JSON.stringify(payload)])
 ).rows[0].value;
+const history = async (user) => (await db.query(
+  'select public.daily_faith_challenge_history($1::uuid) as value', [user],
+)).rows[0].value.history;
 const count = async (table) => Number((await db.query(`select count(*) as count from public.${table}`)).rows[0].count);
 const profile = async (user, partner, name = 'Partner') => db.query(
   'insert into public.user_profiles(id, kv_payload) values ($1::uuid, $2::jsonb) on conflict(id) do update set kv_payload = excluded.kv_payload',
@@ -51,6 +55,7 @@ try {
   await db.exec(completionMigration);
   await db.exec(partnerStatusMigration);
   await db.exec(abuDhabiMidnightMigration);
+  await db.exec(historyMigration);
   await profile(a, b, 'Firaol'); await profile(b, a, 'Keti');
   await profile(c, d, 'Other A'); await profile(d, c, 'Other B');
 
@@ -77,6 +82,15 @@ try {
   );
   assert.notEqual(testDefinition, currentDefinition);
   await db.exec(testDefinition);
+  const historyDefinition = (await db.query(
+    "select pg_get_functiondef('public.daily_faith_challenge_history(uuid)'::regprocedure) as definition",
+  )).rows[0].definition;
+  const testHistoryDefinition = historyDefinition.replace(
+    'v_today := (clock_timestamp() at time zone \'Asia/Dubai\')::date;',
+    "v_today := (current_setting('test.daily_faith_now')::timestamptz at time zone 'Asia/Dubai')::date;",
+  );
+  assert.notEqual(testHistoryDefinition, historyDefinition);
+  await db.exec(testHistoryDefinition);
   await clock('2026-09-17T12:00:00Z');
 
   await check('private table and RPC are accessible only to service role', async () => {
@@ -166,6 +180,13 @@ try {
     assert.equal(first.partner.guess, 1);
     await submit(b);
     assert.equal(await count('app_records'), 2);
+    const recent = await history(a);
+    assert.equal(recent.length, 30);
+    assert.equal(recent[0].day, '2026-09-17');
+    assert.equal(recent[0].own.choice, 1);
+    assert.equal(recent[0].partner.choice, 0);
+    assert.equal(recent[0].bothCompleted, false);
+    assert.equal(recent[0].earnedBlock, false);
   })();
 
   await check('completion is personal and idempotent', async () => {

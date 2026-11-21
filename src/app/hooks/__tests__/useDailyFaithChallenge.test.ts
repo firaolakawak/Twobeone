@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dailyFaithChallengeApi, DailyFaithChallengeError, type DailyFaithChallengeState } from '../../utils/dailyFaithChallengeApi';
 import { useDailyFaithChallenge } from '../useDailyFaithChallenge';
+import { announceDailyFaithChallengeUpdate } from '../useDailyFaithChallengeSync';
 
 vi.mock('../../utils/dailyFaithChallengeApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/dailyFaithChallengeApi')>();
@@ -124,6 +125,44 @@ describe('daily challenge request lifecycle', () => {
     await advance(1);
     expect(dailyFaithChallengeApi.today).toHaveBeenCalledTimes(2);
     expect(result.current.challenge).toEqual(nextDay);
+  });
+
+  it('refreshes immediately when a shared challenge update arrives', async () => {
+    const partnerCompleted = {
+      ...saved,
+      bothSubmitted: true,
+      partner: {
+        submitted: true,
+        choice: 0,
+        guess: 1,
+        completed: true,
+      },
+      house: {
+        configured: true,
+        homeType: 'house',
+        bedrooms: 2,
+        completedDays: 1,
+        totalDays: 365,
+        todayContributed: true,
+        lastBlockDate: empty.day,
+      },
+    } satisfies DailyFaithChallengeState;
+    vi.mocked(dailyFaithChallengeApi.today)
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce(partnerCompleted);
+    const { result } = renderHook(() =>
+      useDailyFaithChallenge(true, 'user-a:user-b'),
+    );
+    await flush();
+    expect(result.current.challenge).toEqual(saved);
+
+    await act(async () => {
+      announceDailyFaithChallengeUpdate();
+    });
+
+    expect(dailyFaithChallengeApi.today).toHaveBeenCalledTimes(2);
+    expect(result.current.challenge).toEqual(partnerCompleted);
+    expect(result.current.challenge?.house?.completedDays).toBe(1);
   });
 
   it('aborts old reads on unmount and ignores old account results after a new keyed mount', async () => {

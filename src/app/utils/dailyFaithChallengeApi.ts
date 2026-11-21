@@ -20,6 +20,21 @@ export interface DailyFaithSubmission {
   guess?: number;
   kindnessDone?: boolean;
 }
+export interface DailyFaithChallengeHistoryItem {
+  day: string;
+  missionId: string;
+  own: { choice: number; guess?: number | null; submittedAt: string; completedAt?: string | null } | null;
+  partner: {
+    submitted: boolean;
+    choice?: number | null;
+    guess?: number | null;
+    submittedAt?: string | null;
+    completed: boolean;
+  };
+  bothSubmitted: boolean;
+  bothCompleted: boolean;
+  earnedBlock: boolean;
+}
 export class DailyFaithChallengeError extends Error {
   constructor(public code: string) { super(code); }
 }
@@ -86,8 +101,67 @@ async function request(path: string, body?: object, signal?: AbortSignal): Promi
       if (controller.signal.aborted) throw reason;
       throw new DailyFaithChallengeError(response.ok ? 'invalid_response' : 'unavailable');
     }
+
     if (!response.ok) throw new DailyFaithChallengeError(isRecord(result) && typeof result.code === 'string' && result.code ? result.code : 'unavailable');
     return parseChallenge(isRecord(result) ? result.challenge : undefined);
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+function parseHistory(value: unknown): DailyFaithChallengeHistoryItem[] {
+  if (!Array.isArray(value) || value.length > 30) throw new DailyFaithChallengeError('invalid_response');
+  return value.map((item) => {
+    if (!isRecord(item) || !dayIsValid(item.day) || typeof item.missionId !== 'string') {
+      throw new DailyFaithChallengeError('invalid_response');
+    }
+    const mission = getFaithQuestMission(item.missionId);
+    const ownCompleted = isRecord(item.own) && item.own.completedAt != null;
+    if (!mission || typeof item.bothSubmitted !== 'boolean'
+      || typeof item.bothCompleted !== 'boolean' || typeof item.earnedBlock !== 'boolean'
+      || !isRecord(item.partner) || typeof item.partner.submitted !== 'boolean'
+      || typeof item.partner.completed !== 'boolean'
+      || item.partner.submittedAt !== undefined && item.partner.submittedAt !== null && !timestampIsValid(item.partner.submittedAt)
+      || item.own !== null && (!isRecord(item.own) || !choiceIsValid(item.own.choice)
+        || !timestampIsValid(item.own.submittedAt)
+        || item.own.completedAt !== undefined && item.own.completedAt !== null && !timestampIsValid(item.own.completedAt)
+        || (mission.mode === 'heart' ? !choiceIsValid(item.own.guess) : !optionalGuessIsValid(item.own.guess)))
+      || item.bothSubmitted !== (item.own !== null && item.partner.submitted)
+      || (!item.bothSubmitted && (item.partner.choice != null || item.partner.guess != null || item.partner.completed || ownCompleted))
+      || (item.bothSubmitted && (!choiceIsValid(item.partner.choice)
+        || (mission.mode === 'heart' ? !choiceIsValid(item.partner.guess) : !optionalGuessIsValid(item.partner.guess))))
+      || item.bothCompleted !== (ownCompleted && item.partner.completed)
+      || item.bothCompleted && !item.bothSubmitted
+      || item.earnedBlock && !item.bothCompleted) {
+      throw new DailyFaithChallengeError('invalid_response');
+    }
+    return item as unknown as DailyFaithChallengeHistoryItem;
+  });
+}
+
+async function requestHistory(signal?: AbortSignal): Promise<DailyFaithChallengeHistoryItem[]> {
+  const token = await getAccessToken();
+  if (!token) throw new DailyFaithChallengeError('unauthorized');
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  const timeout = setTimeout(abort, 20_000);
+  try {
+    const response = await fetch(`https://${projectId}.supabase.co/functions/v1/make-server-6d579fee/faith-challenge/history`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      signal: controller.signal,
+    });
+    let result: unknown;
+    try { result = await response.json(); }
+    catch (reason) {
+      if (controller.signal.aborted) throw reason;
+      throw new DailyFaithChallengeError(response.ok ? 'invalid_response' : 'unavailable');
+    }
+    if (!response.ok) throw new DailyFaithChallengeError(isRecord(result) && typeof result.code === 'string' ? result.code : 'unavailable');
+    return parseHistory(isRecord(result) ? result.history : undefined);
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -98,4 +172,5 @@ export const dailyFaithChallengeApi = {
   today: (signal?: AbortSignal) => request('today', undefined, signal),
   submit: (value: DailyFaithSubmission) => request('submit', value),
   complete: (value: Pick<DailyFaithSubmission, 'day' | 'missionId'>) => request('complete', value),
+  history: (signal?: AbortSignal) => requestHistory(signal),
 };

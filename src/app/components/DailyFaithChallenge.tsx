@@ -17,7 +17,7 @@ import { useCurrentLanguage } from '../utils/languageStore';
 import { formatUiDateTime } from '../utils/uiDateTime';
 import { UI_LOCALES, useUiCopy } from '../utils/uiTranslation';
 import { DAILY_FAITH_CHALLENGE_TIME_ZONE } from '../utils/dailyFaithChallengeTime';
-import type { DailyFaithChallengeState } from '../utils/dailyFaithChallengeApi';
+import { dailyFaithChallengeApi, type DailyFaithChallengeHistoryItem, type DailyFaithChallengeState } from '../utils/dailyFaithChallengeApi';
 import '../styles/faith-quest.css';
 import '../styles/daily-faith-challenge.css';
 
@@ -66,10 +66,14 @@ export function DailyFaithChallenge(props: DailyFaithChallengeProps) {
 function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenticated, moodReady, hasMood, openRequest = 0, onRequestConsumed, onRequestMood, onConnect, onOpenHouse }: DailyFaithChallengeProps) {
   const tr = useUiCopy(messages);
   const enabled = Boolean(userId && partnerId && authenticated);
-  const game = useDailyFaithChallenge(enabled);
+  const syncKey = enabled ? [userId, partnerId].sort().join(':') : null;
+  const game = useDailyFaithChallenge(enabled, syncKey);
   const [open, setOpen] = useState(false);
   const [requested, setRequested] = useState(false);
   const [notificationRefreshing, setNotificationRefreshing] = useState(false);
+  const [history, setHistory] = useState<DailyFaithChallengeHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
   const seen = useRef(new Set<string>());
   const lastRequest = useRef(0);
   const notificationSequence = useRef(0);
@@ -90,6 +94,24 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
     // A manually opened loading dialog may receive its day after it is visible.
     if (open && storageKey) remember(storageKey);
   }, [open, storageKey]);
+
+  useEffect(() => {
+    if (!open || !enabled) return;
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    setHistoryError(false);
+    void dailyFaithChallengeApi.history(controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) setHistory(value);
+      })
+      .catch(reason => {
+        if (!controller.signal.aborted && reason !== undefined) setHistoryError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      });
+    return () => controller.abort();
+  }, [open, enabled, game.challenge?.day, game.challenge?.own?.submittedAt, game.challenge?.own?.completedAt, game.challenge?.partner.submittedAt, game.challenge?.partner.completed]);
 
   useEffect(() => {
     if (!openRequest) { lastRequest.current = 0; return; }
@@ -179,7 +201,11 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
         onEscapeKeyDown={event => { if (game.saving) event.preventDefault(); }}
         onInteractOutside={event => { if (game.saving) event.preventDefault(); }}
         onCloseAutoFocus={event => { event.preventDefault(); launchRef.current?.focus(); }}>
-        {game.challenge ? <DailyChallengePlayer key={game.challenge.day} game={game} descriptionId={descriptionId} userName={userName || tr('You')} partnerName={partnerName || tr('Partner')} onClose={() => setOpen(false)} onOpenHouse={onOpenHouse ? () => { setOpen(false); onOpenHouse(); } : undefined} />
+        {game.challenge ? <DailyChallengePlayer key={game.challenge.day} game={game} descriptionId={descriptionId} userName={userName || tr('You')} partnerName={partnerName || tr('Partner')} history={history} historyLoading={historyLoading} historyError={historyError} onRetryHistory={() => {
+          setHistoryLoading(true);
+          setHistoryError(false);
+          void dailyFaithChallengeApi.history().then(setHistory).catch(() => setHistoryError(true)).finally(() => setHistoryLoading(false));
+        }} onClose={() => setOpen(false)} onOpenHouse={onOpenHouse ? () => { setOpen(false); onOpenHouse(); } : undefined} />
           : <><DialogHeader><DialogTitle>{tr('Daily challenge')}</DialogTitle><DialogDescription id={descriptionId}>{tr('One small challenge. Together.')}</DialogDescription></DialogHeader>
             {game.error ? <div className="quest-player-body"><p role="alert" className="tbo-supporting">{tr(errorCopy)}</p><Button onClick={() => void game.refresh()} disabled={game.loading}>{game.loading && <LoadingMark />}{tr('Retry')}</Button></div> : <BrandLoader />}</>}
       </DialogContent>
@@ -187,9 +213,14 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
   </>;
 }
 
-function DailyChallengePlayer({ game, userName, partnerName, descriptionId, onClose, onOpenHouse }: {
+function DailyChallengePlayer({ game, userName, partnerName, descriptionId, history, historyLoading, historyError, onRetryHistory, onClose, onOpenHouse }: {
   game: ReturnType<typeof useDailyFaithChallenge> & { challenge: DailyFaithChallengeState | null };
-  userName: string; partnerName: string; descriptionId: string; onClose: () => void;
+  userName: string; partnerName: string; descriptionId: string;
+  history: DailyFaithChallengeHistoryItem[];
+  historyLoading: boolean;
+  historyError: boolean;
+  onRetryHistory: () => void;
+  onClose: () => void;
   onOpenHouse?: () => void;
 }) {
   const tr = useUiCopy(messages);
@@ -200,31 +231,25 @@ function DailyChallengePlayer({ game, userName, partnerName, descriptionId, onCl
   const encouragement = getDailyFaithEncouragement(state.missionId);
   const [choice, setChoice] = useState<number | null>(null);
   const [guess, setGuess] = useState<number | null>(null);
-  const [step, setStep] = useState<'choice' | 'guess' | 'kindness' | 'reveal' | 'action'>('choice');
   const [acknowledged, setAcknowledged] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const choiceId = useId();
   const completed = Boolean(state.own?.completedAt);
   const coupleCompleted = completed && state.partner.completed;
   const waiting = Boolean(state.own && !state.bothSubmitted);
-  const ready = state.bothSubmitted && step !== 'reveal' && step !== 'action' && !completed;
-  const choosing = !state.own && (step === 'choice' || step === 'guess');
-  const selected = step === 'guess' ? guess : choice;
+  const revealed = Boolean(state.bothSubmitted && !completed);
+  const choosing = !state.own;
   const title = coupleCompleted ? tr('Today’s challenge complete') : completed ? tr('Your activity is complete') : waiting ? tr('Waiting for {name}', { name: partnerName })
-    : ready ? tr('Your cards are ready') : step === 'guess' ? tr('What would {name} choose?', { name: partnerName })
-    : step === 'kindness' ? tr('Try this kindness first') : step === 'reveal' ? tr('Your choices')
-    : step === 'action' ? tr('Take it into real life') : tr(visual.prompt);
-  const transition = (next: typeof step) => { setStep(next); setAcknowledged(false); requestAnimationFrame(() => titleRef.current?.focus()); };
+    : revealed ? tr('Your choices are revealed') : tr(visual.prompt);
   const sendChoice = async () => {
     if (choice === null || (mission.mode === 'heart' && guess === null)) return;
     await game.submit({ day: state.day, missionId: state.missionId, choice,
       ...(mission.mode === 'heart' ? { guess: guess! } : {}), ...(mission.mode === 'kindness' ? { kindnessDone: true } : {}) });
   };
   const confirm = () => {
-    if (selected === null) return;
-    if (step === 'choice' && mission.mode === 'heart') transition('guess');
-    else if (step === 'choice' && mission.mode === 'kindness') transition('kindness');
-    else void sendChoice();
+    if (choice === null || (mission.mode === 'heart' && guess === null)
+      || (mission.mode === 'kindness' && !acknowledged)) return;
+    void sendChoice();
   };
   const error = game.error === 'day_changed' || game.error === 'mission_changed' ? 'A new challenge is ready. Open today’s card.'
     : game.error === 'partner_required' ? 'Connect with your partner to play your daily challenge.'
@@ -235,27 +260,28 @@ function DailyChallengePlayer({ game, userName, partnerName, descriptionId, onCl
     <DialogHeader className="quest-player-header">
       <div className="quest-player-eyebrow"><span className="quest-mission-number tbo-caption"><Target aria-hidden="true" />{tr('Daily challenge')}</span></div>
       {choosing && <p className="daily-faith-purpose tbo-label"><span aria-hidden="true">{chapter.emoji}</span> {tr('Practise {virtue}', { virtue: tr(chapter.virtue) })}</p>}
-      {choosing && step === 'choice' && <blockquote className="daily-faith-encouragement tbo-supporting"><span aria-hidden="true">{encouragement.emoji}</span><span><span className="sr-only">{tr('Today’s encouragement')}: </span>{tr(encouragement.text)}</span></blockquote>}
-      <span className="quest-scene-emoji" aria-hidden="true">{completed ? '🏆' : waiting ? '💌' : ready ? '🎉' : step === 'reveal' ? '💞' : step === 'action' ? '🤝' : visual.emoji}</span>
+      {choosing && <blockquote className="daily-faith-encouragement tbo-supporting"><span aria-hidden="true">{encouragement.emoji}</span><span><span className="sr-only">{tr('Today’s encouragement')}: </span>{tr(encouragement.text)}</span></blockquote>}
+      <span className="quest-scene-emoji" aria-hidden="true">{completed ? '🏆' : waiting ? '💌' : revealed ? '💞' : visual.emoji}</span>
       <DialogTitle className="tbo-section-title" ref={titleRef} tabIndex={-1}>{title}</DialogTitle>
       <DialogDescription id={descriptionId} className={waiting || completed ? '' : 'sr-only'}>{tr(coupleCompleted ? 'Come back tomorrow for a new challenge.' : completed ? 'Your completion is saved. We’re waiting for {name}.' : waiting ? 'Your choice is saved. We’ll reveal your cards when you’ve both played.' : 'Your choice is private until you both finish.', { name: partnerName })}</DialogDescription>
     </DialogHeader>
-    <DailyChallengeProgress state={state} partnerName={partnerName} step={step} />
+    <DailyChallengeProgress state={state} partnerName={partnerName} />
     {game.error && <div role="alert" className="daily-faith-error tbo-supporting"><p>{tr(error)}</p><Button variant="ghost" disabled={game.saving || game.loading} onClick={() => void game.refresh()}><RefreshCw aria-hidden="true" />{tr('Refresh')}</Button></div>}
     {choosing && <div className="quest-player-body">
-      {step === 'guess' && <p className="quest-scene-caption tbo-supporting">{tr(visual.prompt)}</p>}
-      <fieldset className="quest-options" disabled={game.saving}><legend className="sr-only">{title}</legend>{visual.choices.map((option, index) => <label className={`quest-option ${selected === index ? 'is-selected' : ''}`} key={index} title={tr(mission.options[index])}>
-        <input type="radio" name={`daily-choice-${step}`} checked={selected === index} aria-labelledby={`${choiceId}-${index}`} aria-describedby={`${choiceId}-${index}-full`} onChange={() => (step === 'guess' ? setGuess : setChoice)(index)} />
-        <span className="quest-option-emoji" aria-hidden="true">{option.emoji}</span><span className="tbo-label" id={`${choiceId}-${index}`}>{tr(option.label)}</span><span id={`${choiceId}-${index}-full`} className="sr-only">{tr(mission.options[index])}</span>{selected === index && <Check className="quest-option-check" aria-hidden="true" />}
+      <fieldset className="quest-options" disabled={game.saving}><legend className="tbo-label">{tr('Your choice')}</legend>{visual.choices.map((option, index) => <label className={`quest-option ${choice === index ? 'is-selected' : ''}`} key={index} title={tr(mission.options[index])}>
+        <input type="radio" name="daily-choice" checked={choice === index} aria-labelledby={`${choiceId}-${index}`} aria-describedby={`${choiceId}-${index}-full`} onChange={() => setChoice(index)} />
+        <span className="quest-option-emoji" aria-hidden="true">{option.emoji}</span><span className="tbo-label" id={`${choiceId}-${index}`}>{tr(option.label)}</span><span id={`${choiceId}-${index}-full`} className="sr-only">{tr(mission.options[index])}</span>{choice === index && <Check className="quest-option-check" aria-hidden="true" />}
       </label>)}</fieldset>
-      <Button className="quest-wide-button" onClick={confirm} disabled={selected === null || game.saving}>{game.saving ? <LoadingMark /> : <Check aria-hidden="true" />}{tr(step === 'guess' || mission.mode === 'grace' ? 'Save and notify partner' : 'Confirm')}</Button>
+      {mission.mode === 'heart' && <fieldset className="quest-options" disabled={game.saving}><legend className="tbo-label">{tr('What would {name} choose?', { name: partnerName })}</legend>{visual.choices.map((option, index) => <label className={`quest-option ${guess === index ? 'is-selected' : ''}`} key={index} title={tr(mission.options[index])}>
+        <input type="radio" name="daily-guess" checked={guess === index} onChange={() => setGuess(index)} />
+        <span className="quest-option-emoji" aria-hidden="true">{option.emoji}</span><span className="tbo-label">{tr(option.label)}</span>{guess === index && <Check className="quest-option-check" aria-hidden="true" />}
+      </label>)}</fieldset>}
+      {mission.mode === 'kindness' && <label className="quest-confirm tbo-supporting"><input type="checkbox" checked={acknowledged} disabled={game.saving} onChange={event => setAcknowledged(event.target.checked)} />{tr('I’ll try this kindness today.')}</label>}
+      <Button className="quest-wide-button" onClick={confirm} disabled={choice === null || (mission.mode === 'heart' && guess === null) || (mission.mode === 'kindness' && !acknowledged) || game.saving}>{game.saving ? <LoadingMark /> : <Check aria-hidden="true" />}{tr('Save and notify partner')}</Button>
       {state.house && state.house.completedDays < state.house.totalDays && <p className="daily-faith-day-note tbo-caption"><span aria-hidden="true">🧱 </span>{tr('Complete together to add one house block.')}</p>}
     </div>}
-    {!state.own && step === 'kindness' && <div className="quest-player-body"><div className="quest-secret-card tbo-glass-inset"><span className="quest-option-emoji" aria-hidden="true">{visual.choices[choice!].emoji}</span><strong className="tbo-card-title">{tr(visual.choices[choice!].label)}</strong></div><p className="tbo-supporting">{tr(mission.action)}</p><label className="quest-confirm tbo-supporting"><input type="checkbox" checked={acknowledged} disabled={game.saving} onChange={event => setAcknowledged(event.target.checked)} />{tr('I tried this act of kindness.')}</label><Button className="quest-wide-button" disabled={!acknowledged || game.saving} onClick={() => void sendChoice()}>{game.saving && <LoadingMark />}{tr('Save and notify partner')}</Button></div>}
     {waiting && <div className="quest-player-body"><Button variant="glass" className="quest-wide-button" onClick={() => void game.refresh()} disabled={game.loading}>{game.loading ? <LoadingMark /> : <RefreshCw aria-hidden="true" />}{tr('Refresh')}</Button><Button variant="ghost" onClick={onClose}>{tr('Close')}</Button></div>}
-    {ready && <Button className="quest-wide-button" onClick={() => transition('reveal')}>{tr('Reveal our cards')}<ArrowRight aria-hidden="true" /></Button>}
-    {!completed && state.bothSubmitted && step === 'reveal' && <div className="quest-player-body"><div className="quest-reveal-cards">{[state.own!, state.partner].map((answer, index) => <div className={`quest-reveal-card quest-reveal-${index}`} key={index}><span className="tbo-caption">{index === 0 ? userName : partnerName}</span><span className="quest-option-emoji" aria-hidden="true">{visual.choices[answer.choice!].emoji}</span><strong className="tbo-card-title" title={tr(mission.options[answer.choice!])}>{tr(visual.choices[answer.choice!].label)}</strong>{mission.mode === 'heart' && <p className="tbo-caption text-muted-foreground">{tr(index === 0 ? 'Your guess: {answer}' : '{name}’s guess: {answer}', { name: partnerName, answer: tr(visual.choices[answer.guess!]?.label || '') })}</p>}{mission.followUps && <details className="quest-scenario-followup quest-help"><summary className="tbo-caption">💬 {tr('Try saying')}</summary><p className="tbo-supporting">{tr(mission.followUps[answer.choice!])}</p></details>}</div>)}</div><Button className="quest-wide-button" onClick={() => transition('action')}>{tr('Take it into real life')}<ArrowRight aria-hidden="true" /></Button></div>}
-    {!completed && state.bothSubmitted && step === 'action' && <div className="quest-player-body"><p className="tbo-supporting">{tr(mission.mode === 'kindness' ? 'Tell each other what the surprise meant to you.' : mission.action)}</p><details className="quest-reflection quest-help tbo-glass-inset"><summary className="tbo-label">💬 {tr('Reflect together')}</summary><p className="tbo-supporting">{tr(mission.reflection)}</p><span className="tbo-caption">{tr(mission.scripture)}</span></details><label className="quest-confirm tbo-supporting"><input type="checkbox" checked={acknowledged} disabled={game.saving} onChange={event => setAcknowledged(event.target.checked)} />{tr('We tried this together.')}</label><Button className="quest-wide-button" disabled={!acknowledged || game.saving} onClick={() => void game.complete({ day: state.day, missionId: state.missionId })}>{game.saving && <LoadingMark />}{tr('Complete today’s challenge')}</Button></div>}
+    {revealed && <div className="quest-player-body"><div className="quest-reveal-cards">{[state.own!, state.partner].map((answer, index) => <div className={`quest-reveal-card quest-reveal-${index}`} key={index}><span className="tbo-caption">{index === 0 ? userName : partnerName}</span><span className="quest-option-emoji" aria-hidden="true">{visual.choices[answer.choice!].emoji}</span><strong className="tbo-card-title" title={tr(mission.options[answer.choice!])}>{tr(visual.choices[answer.choice!].label)}</strong>{mission.mode === 'heart' && <p className="tbo-caption text-muted-foreground">{tr(index === 0 ? 'Your guess: {answer}' : '{name}’s guess: {answer}', { name: partnerName, answer: tr(visual.choices[answer.guess!]?.label || '') })}</p>}{mission.followUps && <details className="quest-scenario-followup quest-help"><summary className="tbo-caption">💬 {tr('Try saying')}</summary><p className="tbo-supporting">{tr(mission.followUps[answer.choice!])}</p></details>}</div>)}</div><div className="tbo-glass-inset daily-faith-shared-action"><h3 className="tbo-card-title">{tr('Try this together')}</h3><p className="tbo-supporting">{tr(mission.mode === 'kindness' ? 'Tell each other what the surprise meant to you.' : mission.action)}</p><details className="quest-reflection quest-help"><summary className="tbo-label">💬 {tr('Reflect together')}</summary><p className="tbo-supporting">{tr(mission.reflection)}</p><span className="tbo-caption">{tr(mission.scripture)}</span></details></div><Button className="quest-wide-button" disabled={game.saving} onClick={() => void game.complete({ day: state.day, missionId: state.missionId })}>{game.saving && <LoadingMark />}{tr('Done — we tried it')}</Button></div>}
     {completed && <div className="quest-player-body">
       <div className="daily-faith-result tbo-glass-inset" role="status">
         <p className="tbo-label"><span aria-hidden="true">{chapter.emoji} </span>{tr('Practised: {virtue}', { virtue: tr(chapter.virtue) })}</p>
@@ -268,13 +294,68 @@ function DailyChallengePlayer({ game, userName, partnerName, descriptionId, onCl
       {onOpenHouse && <Button className="quest-wide-button" onClick={onOpenHouse}><House aria-hidden="true" />{tr(state.house === null ? 'Start our house' : 'View our house')}</Button>}
       <Button variant="ghost" className="quest-wide-button" onClick={onClose}>{tr('Close')}</Button>
     </div>}
+    <DailyChallengeHistory
+      items={history}
+      loading={historyLoading}
+      error={historyError}
+      userName={userName}
+      partnerName={partnerName}
+      onRetry={onRetryHistory}
+    />
   </>;
 }
 
-function DailyChallengeProgress({ state, partnerName, step }: {
+function DailyChallengeHistory({ items, loading, error, userName, partnerName, onRetry }: {
+  items: DailyFaithChallengeHistoryItem[];
+  loading: boolean;
+  error: boolean;
+  userName: string;
+  partnerName: string;
+  onRetry: () => void;
+}) {
+  const tr = useUiCopy(messages);
+  const language = useCurrentLanguage();
+  const dateOptions: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    weekday: 'short',
+    timeZone: DAILY_FAITH_CHALLENGE_TIME_ZONE,
+  };
+
+  return <details className="daily-faith-history quest-help tbo-glass-inset">
+    <summary className="tbo-label">📖 {tr('Our 30-day faith journey')}</summary>
+    <div className="daily-faith-history-content">
+      {loading && <BrandLoader label={tr('Loading your journey…')} />}
+      {!loading && error && <div role="alert"><p className="tbo-supporting">{tr('Could not load your challenge history. Please try again.')}</p><Button variant="glass" onClick={onRetry}><RefreshCw aria-hidden="true" />{tr('Retry')}</Button></div>}
+      {!loading && !error && <ol className="daily-faith-history-list">
+        {items.map(item => {
+          const mission = getFaithQuestMission(item.missionId)!;
+          const chapter = FAITH_QUEST_CHAPTERS.find(value => value.id === mission.chapterId)!;
+          const visual = getFaithQuestVisuals(item.missionId)!;
+          const status = item.earnedBlock ? 'Shared block added' : item.bothCompleted ? 'Completed together' : item.bothSubmitted || item.own || item.partner.submitted ? 'In progress' : 'Not completed';
+          return <li key={item.day}>
+            <div className="daily-faith-history-heading">
+              <time className="tbo-caption" dateTime={item.day}>{formatUiDateTime(new Date(`${item.day}T12:00:00+04:00`), UI_LOCALES[language], dateOptions)}</time>
+              <span className={`daily-faith-history-status tbo-caption ${item.earnedBlock ? 'is-earned' : ''}`}>{tr(status)}</span>
+            </div>
+            <div className="daily-faith-history-title"><span aria-hidden="true">{chapter.emoji}</span><div><h4 className="tbo-card-title">{tr(mission.title)}</h4><p className="tbo-caption">{tr('Practised: {virtue}', { virtue: tr(chapter.virtue) })}</p></div></div>
+            <details className="daily-faith-history-answers">
+              <summary className="tbo-action">{tr('View answers')}</summary>
+              <dl>
+                <div><dt className="tbo-label">{userName}</dt><dd className="tbo-supporting">{item.own ? tr(visual.choices[item.own.choice].label) : tr('Not answered yet')}</dd></div>
+                <div><dt className="tbo-label">{partnerName}</dt><dd className="tbo-supporting">{item.bothSubmitted && item.partner.choice != null ? tr(visual.choices[item.partner.choice].label) : tr('Private until both answers are saved')}</dd></div>
+              </dl>
+            </details>
+          </li>;
+        })}
+      </ol>}
+    </div>
+  </details>;
+}
+
+function DailyChallengeProgress({ state, partnerName }: {
   state: DailyFaithChallengeState;
   partnerName: string;
-  step: 'choice' | 'guess' | 'kindness' | 'reveal' | 'action';
 }) {
   const tr = useUiCopy(messages);
   const titleId = useId();
@@ -282,18 +363,14 @@ function DailyChallengeProgress({ state, partnerName, step }: {
   const rows = [
     { label: tr('Your answer'), done: Boolean(state.own), status: state.own ? 'Submitted' : 'Not started' },
     { label: tr('{name}’s answer', { name: partnerName }), done: state.partner.submitted, status: state.partner.submitted ? 'Submitted' : 'Waiting' },
-    { label: tr('Your activity'), done: ownCompleted, status: ownCompleted ? 'Completed' : step === 'action' ? 'In progress' : 'Not started' },
+    { label: tr('Your activity'), done: ownCompleted, status: ownCompleted ? 'Completed' : state.bothSubmitted ? 'In progress' : 'Not started' },
     { label: tr('{name}’s activity', { name: partnerName }), done: state.partner.completed, status: state.partner.completed ? 'Completed' : 'Waiting' },
   ];
   const nextStep = !state.own
-    ? step === 'guess' ? 'Next step: Guess what {name} would choose, then save.'
-      : step === 'kindness' ? 'Next step: Try the selected kindness, then confirm and save.'
-        : state.partner.submitted ? 'Next step: Submit your answer to reveal both cards.' : 'Next step: Choose and save your answer.'
+    ? state.partner.submitted ? 'Next step: Submit your answer to reveal both cards.' : 'Next step: Choose and save your answer.'
     : !state.partner.submitted ? 'Next step: Wait for {name} to submit an answer.'
     : !ownCompleted
-      ? step === 'reveal' ? 'Next step: Continue to the shared activity.'
-        : step === 'action' ? 'Next step: Complete the shared activity.'
-          : 'Next step: Reveal your cards.'
+      ? 'Next step: Try the shared activity, then mark it complete.'
       : !state.partner.completed ? 'Next step: Wait for {name} to complete the shared activity.'
         : 'Next step: Your shared activity is complete.';
 

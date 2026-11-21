@@ -47,6 +47,33 @@ describe('daily challenge API boundary', () => {
     expect(await dailyFaithChallengeApi.today()).toEqual(challenge);
   });
 
+  it('loads a bounded, privacy-safe history response', async () => {
+    const history = [{
+      day: valid.day,
+      missionId: valid.missionId,
+      own: { ...own, completedAt: '2026-09-17T11:00:00.000Z' },
+      partner: { submitted: true, choice: 2, guess: 0, submittedAt: own.submittedAt, completed: true },
+      bothSubmitted: true,
+      bothCompleted: true,
+      earnedBlock: true,
+    }];
+    vi.mocked(fetch).mockResolvedValueOnce(respond({ history }));
+    expect(await dailyFaithChallengeApi.history()).toEqual(history);
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/faith-challenge/history'), expect.objectContaining({
+      method: 'GET',
+    }));
+  });
+
+  it.each([
+    {},
+    { history: null },
+    { history: [{ day: 'today' }] },
+    { history: [{ day: valid.day, missionId: valid.missionId, own: null, partner: { submitted: false, completed: false }, bothSubmitted: false, bothCompleted: false, earnedBlock: true }] },
+  ])('rejects malformed history responses', async (body) => {
+    vi.mocked(fetch).mockResolvedValueOnce(respond(body));
+    await expect(dailyFaithChallengeApi.history()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
   it('temporarily accepts the former UTC-midnight reset during staged rollout', async () => {
     const challenge = { ...valid, resetsAt: '2026-09-18T00:00:00.000Z' };
     vi.mocked(fetch).mockResolvedValueOnce(respond({ challenge }));

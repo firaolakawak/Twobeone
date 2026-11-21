@@ -7,6 +7,7 @@ import { setCurrentLanguage } from '../../utils/languageStore';
 import { translateUi } from '../../utils/uiTranslation';
 import { simpleCharacterHouseMessages } from '../../locales/simpleCharacterHouse';
 import { getHouseJourneyStage, safeHouseBlocks } from '../../data/characterHouseJourney';
+import { announceDailyFaithChallengeUpdate } from '../../hooks/useDailyFaithChallengeSync';
 
 vi.mock('../../utils/api', () => ({ default: { characterHouse: { get: vi.fn(), start: vi.fn(), update: vi.fn() } } }));
 const empty = (): CharacterHouseState => ({ blueprint: null, progress: { completedDays: 0, totalDays: 365, todayContributed: false, currentUserCompletedToday: false, partnerCompletedToday: false, lastBlockDate: null }, day: '2026-09-17' });
@@ -191,6 +192,29 @@ describe('simple shared character house', () => {
     expect(screen.getByText('You both completed today’s challenge. One block was added to your house.')).toBeVisible();
     expect(screen.getAllByText('Completed')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'View today’s status' })).toBeEnabled();
+  });
+
+  it('refreshes immediately when the partner adds the shared block', async () => {
+    const pending = built(12);
+    pending.progress.currentUserCompletedToday = true;
+    const contributed = built(13);
+    contributed.progress.todayContributed = true;
+    contributed.progress.currentUserCompletedToday = true;
+    contributed.progress.partnerCompletedToday = true;
+    contributed.progress.lastBlockDate = contributed.day;
+    vi.mocked(api.characterHouse.get)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(contributed);
+    render(<CharacterHouseBuilder {...props()} />);
+
+    expect(await screen.findByText('12 / 365 blocks')).toBeVisible();
+    await act(async () => {
+      announceDailyFaithChallengeUpdate();
+    });
+
+    expect(api.characterHouse.get).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('13 / 365 blocks')).toBeVisible();
+    expect(screen.getByText('Today’s shared block is in place!')).toBeVisible();
   });
 
   it('does not claim both partners completed when today’s block came from a legacy baseline', async () => {
