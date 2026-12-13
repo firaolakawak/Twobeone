@@ -1,0 +1,60 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useFaithRecovery } from '../useFaithRecovery';
+import { faithRecoveryApi } from '../../utils/faithRecoveryApi';
+import { recoveryFixture } from '../../utils/__tests__/fixtures/faithRecovery';
+import { DailyFaithChallengeError } from '../../utils/dailyFaithChallengeApi';
+vi.mock('../../utils/faithRecoveryApi', () => ({ faithRecoveryApi: { get: vi.fn() } }));
+const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { resolve, promise }; };
+describe('recovery request lifecycle', () => {
+  beforeEach(() => {
+    vi.useFakeTimers(); vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    vi.mocked(faithRecoveryApi.get).mockReset().mockResolvedValue(recoveryFixture());
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+  it('ignores an older read and blocks duplicate writes and polling while saving', async () => {
+    const old = deferred<ReturnType<typeof recoveryFixture>>();
+    const pending = deferred<ReturnType<typeof recoveryFixture>>();
+    vi.mocked(faithRecoveryApi.get).mockReturnValueOnce(old.promise);
+    const { result } = renderHook(useFaithRecovery);
+    const work = vi.fn(() => pending.promise);
+    let write!: Promise<boolean>;
+    act(() => { write = result.current.mutate(work); });
+    expect(await result.current.mutate(work)).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(faithRecoveryApi.get).toHaveBeenCalledTimes(1);
+    const saved = recoveryFixture(); saved.weeklyRemaining = 2;
+    await act(async () => { pending.resolve(saved); expect(await write).toBe(true); old.resolve(recoveryFixture()); });
+    expect(work).toHaveBeenCalledOnce();
+    expect(result.current.state?.weeklyRemaining).toBe(2);
+  });
+  it('clears cached answers when the partner disconnects and ignores results after unmount', async () => {
+    const { result, unmount } = renderHook(useFaithRecovery);
+    await act(async () => {});
+    vi.mocked(faithRecoveryApi.get).mockRejectedValueOnce(new DailyFaithChallengeError('partner_required'));
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.state).toBeNull();
+    const pending = deferred<ReturnType<typeof recoveryFixture>>();
+    let write!: Promise<boolean>;
+    act(() => { write = result.current.mutate(() => pending.promise); });
+    unmount();
+    await act(async () => { pending.resolve(recoveryFixture()); expect(await write).toBe(false); });
+  });
+  it('does not request recovery when disabled and clears data across authentication boundaries', async () => {
+    const { result, rerender } = renderHook(({ enabled }) => useFaithRecovery(enabled), { initialProps: { enabled: false } });
+    await act(async()=>{await vi.advanceTimersByTimeAsync(60_000);});
+    expect(faithRecoveryApi.get).not.toHaveBeenCalled(); expect(result.current.loading).toBe(false);
+    rerender({enabled:true}); await act(async()=>{}); expect(result.current.state).not.toBeNull();
+    const pending=deferred<ReturnType<typeof recoveryFixture>>(); let request!:Promise<boolean>;
+    act(()=>{request=result.current.mutate(()=>pending.promise);});
+    rerender({enabled:false}); expect(result.current.state).toBeNull();
+    rerender({enabled:true}); await act(async()=>{});
+    const newer=deferred<ReturnType<typeof recoveryFixture>>(); let newRequest!:Promise<boolean>;
+    act(()=>{newRequest=result.current.mutate(()=>newer.promise);});
+    await act(async()=>{pending.resolve(recoveryFixture());expect(await request).toBe(false);});
+    expect(result.current.saving).toBe(true);
+    expect(await result.current.mutate(async()=>recoveryFixture())).toBe(false);
+    await act(async()=>{newer.resolve(recoveryFixture());expect(await newRequest).toBe(true);});
+    expect(result.current.saving).toBe(false);
+  });
+});

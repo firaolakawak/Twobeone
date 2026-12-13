@@ -1,0 +1,29 @@
+.faith-recovery { margin-top: 1rem; padding: 1rem; color: var(--glass-foreground); }
+.faith-recovery > summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+.faith-recovery summary { overflow-wrap: anywhere; cursor: pointer; }
+.faith-recovery svg { display: inline-block; width: 1.1em; height: 1.1em; flex-shrink: 0; }
+.faith-recovery-content { display: grid; gap: .85rem; min-width: 0; padding-top: .85rem; }
+.faith-recovery-content p, .faith-recovery-content h4 { margin: 0; overflow-wrap: anywhere; }
+.faith-recovery-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; min-width: 0; border: 0; padding: 0; margin: 0; }
+.faith-recovery label { display: flex; min-width: 0; align-items: flex-start; gap: .6rem; overflow-wrap: anywhere; }
+.faith-recovery label > span { min-width: 0; }
+.faith-recovery legend { max-width: 100%; overflow-wrap: anywhere; }
+.faith-recovery input { flex-shrink: 0; margin-top: .25rem; min-width: 1rem; min-height: 1rem; accent-color: var(--glass-accent); }
+.faith-recovery select { min-width: 0; max-width: 100%; border: 1px solid var(--glass-border); border-radius: .5rem; padding: .5rem; background: var(--glass-solid); color: var(--glass-foreground); }
+.faith-recovery-day, .faith-recovery-assignment { min-width: 0; padding: .85rem; border: 1px solid var(--glass-border); border-radius: .8rem; }
+.faith-recovery-day > summary time { display: block; margin-top: .25rem; color: var(--glass-muted); }
+.faith-recovery-assignment { display: grid; gap: .75rem; }
+.faith-recovery-original { display: grid; gap: .65rem; }
+.faith-recovery-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.faith-recovery button { max-width: 100%; height: auto; min-height: 2.75rem; padding-block: .65rem; white-space: normal; overflow-wrap: anywhere; }
+.faith-recovery-error { display: grid; gap: .6rem; color: var(--glass-warning); }
+@media (max-width: 28rem) { .faith-recovery { padding: .65rem; } .faith-recovery label:has(select) { flex-wrap: wrap; } }
+.faith-recovery-notice { position: fixed; z-index: 40; inset-inline-end: 1rem; top: calc(5rem + env(safe-area-inset-top, 0px)); width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 10rem); overflow-y: auto; display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--glass-border); border-radius: 1rem; color: var(--glass-foreground); }
+.faith-recovery-notice-heading { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; }
+.faith-recovery-notice-heading > svg { flex-shrink: 0; width: 1.25rem; height: 1.25rem; color: var(--glass-accent); }
+.faith-recovery-notice-heading > div { min-width: 0; }
+.faith-recovery-notice p { margin: 0; overflow-wrap: anywhere; }
+.faith-recovery-notice p + p { margin-top: .5rem; }
+.faith-recovery-notice button { white-space: normal; height: auto; min-height: 2.75rem; overflow-wrap: anywhere; }
+.faith-recovery-notice .faith-recovery-notice-close { flex-shrink: 0; width: 2.75rem; min-width: 2.75rem; padding: .5rem; }
+@media (max-width: 28rem) { .faith-recovery-notice { padding: .75rem; } .faith-recovery-notice-heading { flex-wrap: wrap; } .faith-recovery-notice-heading > div { flex: 1 1 8rem; } }

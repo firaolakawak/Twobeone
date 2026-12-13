@@ -121,3 +121,40 @@ describe('daily faith challenge HTTP boundary', () => {
     expect(dependencies.sendPush).not.toHaveBeenCalled();
   });
 });
+
+describe('make-up mission HTTP boundary', () => {
+  const actions = ['get','settings','submit','complete','done','confirm','swap','skip','restore'];
+  const call = (action: string, body: unknown = {}) => app.request(`/make-server-6d579fee/faith-challenge/recovery${action === 'get' ? '' : `/${action}`}`, {
+    method: action === 'get' ? 'GET' : 'POST', headers: { Authorization: 'Bearer verified-token', 'Content-Type': 'application/json' },
+    ...(action === 'get' ? {} : { body: JSON.stringify(body) }),
+  });
+  beforeEach(() => {
+    vi.clearAllMocks(); dependencies.getUserFromToken.mockResolvedValue('real-user');
+    dependencies.rpc.mockResolvedValue({ data: { recovery: { items: [] } }, error: null });
+    app = new Hono(); registerFaithChallengeRoutes(app, dependencies);
+  });
+  it.each(actions)('authenticates %s before any database work', async action => {
+    dependencies.getUserFromToken.mockResolvedValue(null);
+    expect((await call(action)).status).toBe(401); expect(dependencies.rpc).not.toHaveBeenCalled();
+  });
+  it('strips client identities, points, currency amounts, and assignment targets', async () => {
+    const response = await call('confirm', { day: '2026-12-12', userId: 'victim', assignee: 'victim', points: 0, amount: 0 });
+    expect(response.status).toBe(200); expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(dependencies.rpc).toHaveBeenCalledWith('daily_faith_recovery', { p_user_id: 'real-user', p_action: 'confirm', p_payload: { day: '2026-12-12' } });
+    expect(dependencies.sendPush).not.toHaveBeenCalled();
+  });
+  it.each([{}, [], null, { categories: ['anything'], currency: 'USD', paused: false }, { categories: ['cash'], currency: 'GBP', paused: false }])('rejects malformed consent %j', async body => {
+    expect((await call('settings', body)).status).toBe(400); expect(dependencies.rpc).not.toHaveBeenCalled();
+  });
+  it('validates answers and sends only consented settings to storage', async () => {
+    expect((await call('submit', { day: '2026-12-12', missionId: 'quest-27', choice: 9 })).status).toBe(400);
+    await call('settings', { categories: ['cash'], currency: 'AED', paused: false, partnerId: 'victim' });
+    expect(dependencies.rpc).toHaveBeenCalledWith('daily_faith_recovery', { p_user_id: 'real-user', p_action: 'settings', p_payload: { categories: ['cash'], currency: 'AED', paused: false } });
+  });
+  it('returns a controlled weekly-limit conflict and fails closed on missing migration', async () => {
+    dependencies.rpc.mockResolvedValueOnce({ data: { code: 'recovery_limit' }, error: null });
+    expect((await call('restore', { day: '2026-12-12' })).status).toBe(409);
+    dependencies.rpc.mockResolvedValueOnce({ data: null, error: { message: 'private schema' } });
+    const response = await call('get'); expect(response.status).toBe(503); expect(await response.json()).toEqual({ code: 'unavailable' });
+  });
+});

@@ -10,6 +10,7 @@ const followup = await readFile(new URL('../../../migrations/20260917233000_char
 const partnerStatus = await readFile(new URL('../../../migrations/20260927120000_character_house_partner_completion_status.sql', import.meta.url), 'utf8');
 const abuDhabiMidnight = await readFile(new URL('../../../migrations/20260928120000_daily_faith_challenge_abu_dhabi_midnight.sql', import.meta.url), 'utf8');
 const history = await readFile(new URL('../../../migrations/20261121104500_daily_faith_challenge_history.sql', import.meta.url), 'utf8');
+const recovery = await readFile(new URL('../../../migrations/20261213120000_daily_faith_makeup_missions.sql', import.meta.url), 'utf8');
 const ids = Array.from({ length: 18 }, (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`);
 const [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r] = ids;
 const pair = (one,two) => [one,two].sort().join(':');
@@ -62,6 +63,8 @@ try {
       ($1,'2026-09-17',$3::uuid,$2::uuid,'quest-01',2,1,'2026-09-17T21:01:00Z','2026-09-17T21:02:00Z')`,[pair(m,n),m,n]);
   await db.exec(abuDhabiMidnight);
   await db.exec(history);
+  await db.exec(recovery);
+  await db.exec(await readFile(new URL('../../../migrations/20261213130000_faith_recovery_existing_overdue.sql', import.meta.url), 'utf8'));
   await check('migration chain compiles and only imports independently approved shared designs', async () => {
     assert.equal((await house(a)).progress.completedDays,12);
     assert.equal((await house(g)).progress.completedDays,5);

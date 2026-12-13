@@ -1,0 +1,470 @@
+{
+  "browser": "Microsoft Edge, headless",
+  "fixtureBased": true,
+  "liveAccountWrites": false,
+  "nativeBrowserZoom": false,
+  "existingNotificationsTested": [
+    "unread count preserved",
+    "drawer priority",
+    "toast priority",
+    "no notification writes"
+  ],
+  "checks": [
+    {
+      "lang": "en",
+      "scale": 1,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 1,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 1,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 1,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 2,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 2,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 2,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "en",
+      "scale": 2,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 1,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 1,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 1,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 1,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 2,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 2,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 2,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "am",
+      "scale": 2,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 1,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 1,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 1,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 304,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 1,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 16,
+        "right": 374,
+        "minFont": 14
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 2,
+      "theme": "light",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 2,
+      "theme": "light",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 2,
+      "theme": "dark",
+      "width": 320,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 288,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    },
+    {
+      "lang": "om",
+      "scale": 2,
+      "theme": "dark",
+      "width": 390,
+      "popupLayout": {
+        "overflow": false,
+        "left": 32,
+        "right": 358,
+        "minFont": 28
+      },
+      "panelLayout": {
+        "dialogOverflow": false,
+        "pageOverflow": false,
+        "overflows": []
+      },
+      "notificationRequests": 1,
+      "notificationWrites": 0
+    }
+  ]
+}

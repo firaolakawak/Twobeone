@@ -34,6 +34,7 @@ export interface DailyFaithChallengeHistoryItem {
   bothSubmitted: boolean;
   bothCompleted: boolean;
   earnedBlock: boolean;
+  recovered?: boolean;
 }
 export class DailyFaithChallengeError extends Error {
   constructor(public code: string) { super(code); }
@@ -53,7 +54,7 @@ const resetTimestampIsValid = (value: unknown, day: string): value is string => 
   );
 const optionalGuessIsValid = (value: unknown) => value === undefined || value === null || choiceIsValid(value);
 
-function parseChallenge(value: unknown): DailyFaithChallengeState {
+export function parseChallenge(value: unknown): DailyFaithChallengeState {
   if (!isRecord(value)) throw new DailyFaithChallengeError('invalid_response');
   const mission = typeof value.missionId === 'string' ? getFaithQuestMission(value.missionId) : undefined;
   const { own, partner, bothSubmitted } = value;
@@ -133,7 +134,8 @@ function parseHistory(value: unknown): DailyFaithChallengeHistoryItem[] {
         || (mission.mode === 'heart' ? !choiceIsValid(item.partner.guess) : !optionalGuessIsValid(item.partner.guess))))
       || item.bothCompleted !== (ownCompleted && item.partner.completed)
       || item.bothCompleted && !item.bothSubmitted
-      || item.earnedBlock && !item.bothCompleted) {
+      || item.earnedBlock && !item.bothCompleted
+      || item.recovered !== undefined && (typeof item.recovered !== 'boolean' || item.recovered && !item.earnedBlock)) {
       throw new DailyFaithChallengeError('invalid_response');
     }
     return item as unknown as DailyFaithChallengeHistoryItem;

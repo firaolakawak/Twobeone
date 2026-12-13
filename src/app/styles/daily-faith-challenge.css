@@ -44,6 +44,13 @@
 .daily-faith-history-answers dl { display: grid; gap: .5rem; margin: .65rem 0 0; }
 .daily-faith-history-answers dl > div { display: grid; grid-template-columns: minmax(5rem, .35fr) minmax(0, 1fr); gap: .6rem; }
 .daily-faith-history-answers dd { margin: 0; color: var(--glass-muted); }
+.daily-faith-help { margin-top: 1rem; padding: 1rem; min-width: 0; color: var(--glass-foreground); }
+.daily-faith-help > summary { display: flex; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.daily-faith-help > summary svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.daily-faith-help-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding-top: 1rem; min-width: 0; }
+.daily-faith-help-content h3, .daily-faith-help-content p { margin: 0; overflow-wrap: anywhere; }
+.daily-faith-help-content h3:not(:first-child) { margin-top: .65rem; }
+.daily-faith-help-content a { height: auto; min-height: 2.75rem; white-space: normal; }
 
 @container (max-width: 20rem) {
   .daily-faith-progress-list li { grid-template-columns: 1.5rem minmax(0, 1fr); }

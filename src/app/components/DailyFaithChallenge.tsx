@@ -4,7 +4,12 @@ import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { BrandLoader, LoadingMark } from './BrandLoader';
+import { FaithRecoveryPanel } from './FaithRecovery';
+import { FaithRecoveryNotice } from './FaithRecoveryNotice';
+import { DailyFaithChallengeHelp } from './DailyFaithChallengeHelp';
+import { useFaithRecovery } from '../hooks/useFaithRecovery';
 import { useDailyFaithChallenge } from '../hooks/useDailyFaithChallenge';
+import { DAILY_FAITH_CHALLENGE_UPDATED } from '../hooks/useDailyFaithChallengeSync';
 import { FAITH_QUEST_CHAPTERS, getFaithQuestMission } from '../data/faithQuest';
 import { getFaithQuestVisuals } from '../data/faithQuestVisuals';
 import { getDailyFaithEncouragement } from '../data/dailyFaithEncouragement';
@@ -13,6 +18,7 @@ import { faithQuestVisualMessages } from '../locales/faithQuestVisuals';
 import { faithQuestUiMessages } from '../locales/faithQuestUi';
 import { dailyFaithChallengeMessages } from '../locales/dailyFaithChallenge';
 import { dailyFaithHouseMessages } from '../locales/dailyFaithHouse';
+import { faithRecoveryMessages } from '../locales/faithRecovery';
 import { useCurrentLanguage } from '../utils/languageStore';
 import { formatUiDateTime } from '../utils/uiDateTime';
 import { UI_LOCALES, useUiCopy } from '../utils/uiTranslation';
@@ -21,7 +27,7 @@ import { dailyFaithChallengeApi, type DailyFaithChallengeHistoryItem, type Daily
 import '../styles/faith-quest.css';
 import '../styles/daily-faith-challenge.css';
 
-const messages = { ...faithQuestContentMessages, ...faithQuestVisualMessages, ...faithQuestUiMessages, ...dailyFaithChallengeMessages, ...dailyFaithHouseMessages };
+const messages = { ...faithQuestContentMessages, ...faithQuestVisualMessages, ...faithQuestUiMessages, ...dailyFaithChallengeMessages, ...dailyFaithHouseMessages, ...faithRecoveryMessages };
 const resetTimeOptions: Intl.DateTimeFormatOptions = {
   weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
@@ -68,12 +74,15 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
   const enabled = Boolean(userId && partnerId && authenticated);
   const syncKey = enabled ? [userId, partnerId].sort().join(':') : null;
   const game = useDailyFaithChallenge(enabled, syncKey);
+  const recovery = useFaithRecovery(enabled);
+  const [recoveryOpenRequest, setRecoveryOpenRequest] = useState(0);
   const [open, setOpen] = useState(false);
   const [requested, setRequested] = useState(false);
   const [notificationRefreshing, setNotificationRefreshing] = useState(false);
   const [history, setHistory] = useState<DailyFaithChallengeHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const seen = useRef(new Set<string>());
   const lastRequest = useRef(0);
   const notificationSequence = useRef(0);
@@ -96,6 +105,12 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
   }, [open, storageKey]);
 
   useEffect(() => {
+    const refreshHistory = () => setHistoryVersion(value => value + 1);
+    window.addEventListener(DAILY_FAITH_CHALLENGE_UPDATED, refreshHistory);
+    return () => window.removeEventListener(DAILY_FAITH_CHALLENGE_UPDATED, refreshHistory);
+  }, []);
+
+  useEffect(() => {
     if (!open || !enabled) return;
     const controller = new AbortController();
     setHistoryLoading(true);
@@ -111,7 +126,7 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
         if (!controller.signal.aborted) setHistoryLoading(false);
       });
     return () => controller.abort();
-  }, [open, enabled, game.challenge?.day, game.challenge?.own?.submittedAt, game.challenge?.own?.completedAt, game.challenge?.partner.submittedAt, game.challenge?.partner.completed]);
+  }, [open, enabled, historyVersion, game.challenge?.day, game.challenge?.own?.submittedAt, game.challenge?.own?.completedAt, game.challenge?.partner.submittedAt, game.challenge?.partner.completed, game.challenge?.house?.completedDays]);
 
   useEffect(() => {
     if (!openRequest) { lastRequest.current = 0; return; }
@@ -196,18 +211,24 @@ function DailyChallengeCard({ userId, partnerId, userName, partnerName, authenti
         {requested && !hasMood && <p className="daily-faith-mood-hint tbo-caption" role="status">{tr('Save your mood, then your challenge will open.')}</p>}
       </CardContent>
     </Card>
-    {open && <Dialog open onOpenChange={next => { if (!next && !game.saving) setOpen(false); }}>
-      <DialogContent className="quest-dialog daily-faith-dialog" aria-describedby={descriptionId} showCloseButton={!game.saving}
-        onEscapeKeyDown={event => { if (game.saving) event.preventDefault(); }}
-        onInteractOutside={event => { if (game.saving) event.preventDefault(); }}
+    <FaithRecoveryNotice state={recovery.state} identity={JSON.stringify([userId, partnerId])}
+      quiet={enabled && moodReady && hasMood && !open && !requested && !notificationRefreshing
+        && Boolean(game.challenge) && !(storageKey && !game.challenge?.own && !alreadyShown(storageKey))}
+      onOpen={() => { setRecoveryOpenRequest(value => value + 1); launch(); }} />
+    {open && <Dialog open onOpenChange={next => { if (!next && !game.saving && !recovery.saving) setOpen(false); }}>
+      <DialogContent className="quest-dialog daily-faith-dialog" aria-describedby={descriptionId} showCloseButton={!game.saving && !recovery.saving}
+        onEscapeKeyDown={event => { if (game.saving || recovery.saving) event.preventDefault(); }}
+        onInteractOutside={event => { if (game.saving || recovery.saving) event.preventDefault(); }}
         onCloseAutoFocus={event => { event.preventDefault(); launchRef.current?.focus(); }}>
-        {game.challenge ? <DailyChallengePlayer key={game.challenge.day} game={game} descriptionId={descriptionId} userName={userName || tr('You')} partnerName={partnerName || tr('Partner')} history={history} historyLoading={historyLoading} historyError={historyError} onRetryHistory={() => {
+        {game.challenge ? <DailyChallengePlayer key={game.challenge.day} game={{ ...game, saving: game.saving || recovery.saving }} descriptionId={descriptionId} userName={userName || tr('You')} partnerName={partnerName || tr('Partner')} history={history} historyLoading={historyLoading} historyError={historyError} onRetryHistory={() => {
           setHistoryLoading(true);
           setHistoryError(false);
           void dailyFaithChallengeApi.history().then(setHistory).catch(() => setHistoryError(true)).finally(() => setHistoryLoading(false));
-        }} onClose={() => setOpen(false)} onOpenHouse={onOpenHouse ? () => { setOpen(false); onOpenHouse(); } : undefined} />
+        }} onClose={() => { if (!game.saving && !recovery.saving) setOpen(false); }} onOpenHouse={onOpenHouse ? () => { if (!game.saving && !recovery.saving) { setOpen(false); onOpenHouse(); } } : undefined} />
           : <><DialogHeader><DialogTitle>{tr('Daily challenge')}</DialogTitle><DialogDescription id={descriptionId}>{tr('One small challenge. Together.')}</DialogDescription></DialogHeader>
             {game.error ? <div className="quest-player-body"><p role="alert" className="tbo-supporting">{tr(errorCopy)}</p><Button onClick={() => void game.refresh()} disabled={game.loading}>{game.loading && <LoadingMark />}{tr('Retry')}</Button></div> : <BrandLoader />}</>}
+        <FaithRecoveryPanel partnerName={partnerLabel} game={{ ...recovery, saving: recovery.saving || game.saving }} openRequest={recoveryOpenRequest} />
+        <DailyFaithChallengeHelp />
       </DialogContent>
     </Dialog>}
   </>;
@@ -295,6 +316,7 @@ function DailyChallengePlayer({ game, userName, partnerName, descriptionId, hist
       <Button variant="ghost" className="quest-wide-button" onClick={onClose}>{tr('Close')}</Button>
     </div>}
     <DailyChallengeHistory
+      currentDay={state.day}
       items={history}
       loading={historyLoading}
       error={historyError}
@@ -305,7 +327,8 @@ function DailyChallengePlayer({ game, userName, partnerName, descriptionId, hist
   </>;
 }
 
-function DailyChallengeHistory({ items, loading, error, userName, partnerName, onRetry }: {
+function DailyChallengeHistory({ currentDay, items, loading, error, userName, partnerName, onRetry }: {
+  currentDay: string;
   items: DailyFaithChallengeHistoryItem[];
   loading: boolean;
   error: boolean;
@@ -332,7 +355,8 @@ function DailyChallengeHistory({ items, loading, error, userName, partnerName, o
           const mission = getFaithQuestMission(item.missionId)!;
           const chapter = FAITH_QUEST_CHAPTERS.find(value => value.id === mission.chapterId)!;
           const visual = getFaithQuestVisuals(item.missionId)!;
-          const status = item.earnedBlock ? 'Shared block added' : item.bothCompleted ? 'Completed together' : item.bothSubmitted || item.own || item.partner.submitted ? 'In progress' : 'Not completed';
+          const status = item.earnedBlock ? item.recovered ? 'Recovered block' : 'Shared block added' : item.bothCompleted ? 'Completed together'
+            : item.day === currentDay && (item.bothSubmitted || item.own || item.partner.submitted) ? 'In progress' : 'Not completed';
           return <li key={item.day}>
             <div className="daily-faith-history-heading">
               <time className="tbo-caption" dateTime={item.day}>{formatUiDateTime(new Date(`${item.day}T12:00:00+04:00`), UI_LOCALES[language], dateOptions)}</time>

@@ -18,6 +18,7 @@ const completionMigration = await readFile(new URL('../../../migrations/20260917
 const partnerStatusMigration = await readFile(new URL('../../../migrations/20260927120000_character_house_partner_completion_status.sql', import.meta.url), 'utf8');
 const abuDhabiMidnightMigration = await readFile(new URL('../../../migrations/20260928120000_daily_faith_challenge_abu_dhabi_midnight.sql', import.meta.url), 'utf8');
 const historyMigration = await readFile(new URL('../../../migrations/20261121104500_daily_faith_challenge_history.sql', import.meta.url), 'utf8');
+const recoveryMigration = await readFile(new URL('../../../migrations/20261213120000_daily_faith_makeup_missions.sql', import.meta.url), 'utf8');
 const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
   '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004'];
 const [a, b, c, d] = ids;
@@ -56,6 +57,8 @@ try {
   await db.exec(partnerStatusMigration);
   await db.exec(abuDhabiMidnightMigration);
   await db.exec(historyMigration);
+  await db.exec(recoveryMigration);
+  await db.exec(await readFile(new URL('../../../migrations/20261213130000_faith_recovery_existing_overdue.sql', import.meta.url), 'utf8'));
   await profile(a, b, 'Firaol'); await profile(b, a, 'Keti');
   await profile(c, d, 'Other A'); await profile(d, c, 'Other B');
 
@@ -82,6 +85,15 @@ try {
   );
   assert.notEqual(testDefinition, currentDefinition);
   await db.exec(testDefinition);
+  const houseDefinition = (await db.query(
+    "select pg_get_functiondef('public.character_house(uuid,text,jsonb)'::regprocedure) as definition",
+  )).rows[0].definition;
+  const testHouseDefinition = houseDefinition.replace(
+    'v_now := clock_timestamp();',
+    "v_now := current_setting('test.daily_faith_now')::timestamptz;",
+  );
+  assert.notEqual(testHouseDefinition, houseDefinition);
+  await db.exec(testHouseDefinition);
   const historyDefinition = (await db.query(
     "select pg_get_functiondef('public.daily_faith_challenge_history(uuid)'::regprocedure) as definition",
   )).rows[0].definition;
@@ -231,6 +243,43 @@ try {
     assert.equal((await submit(a, '2026-09-19', 'quest-03', 1, {})).code, 'invalid_submission');
     assert.equal((await submit(a, '2026-09-19', 'quest-03', 1, { kindnessDone: 'true' })).code, 'invalid_submission');
     assert.equal((await submit(a, '2026-09-19', 'quest-03', 1, { kindnessDone: true })).challenge.own.choice, 1);
+  })();
+
+  await check('missed and unfinished days expire without resetting earned house progress', async () => {
+    await clock('2026-09-20T12:00:00Z');
+    await db.query("select public.character_house($1::uuid, 'start', $2::jsonb)", [c, JSON.stringify({ homeType: 'house', bedrooms: 2 })]);
+    const firstDay = (await rpc(c)).challenge;
+    await submit(c, firstDay.day, firstDay.missionId);
+    await clock('2026-09-21T12:00:00Z');
+    assert.equal((await submit(d, firstDay.day, firstDay.missionId)).code, 'day_changed');
+    assert.equal((await rpc(c, 'complete', firstDay)).code, 'day_changed');
+    const secondDay = (await rpc(c)).challenge;
+    assert.equal(secondDay.own, null);
+    assert.equal(secondDay.house.completedDays, 0);
+    await submit(c, secondDay.day, secondDay.missionId);
+    await submit(d, secondDay.day, secondDay.missionId);
+    await rpc(c, 'complete', secondDay);
+    await clock('2026-09-22T12:00:00Z');
+    assert.equal((await rpc(d, 'complete', secondDay)).code, 'day_changed');
+    assert.equal((await rpc(c)).challenge.house.completedDays, 0);
+    const recent = await history(c);
+    assert.equal(recent.find(item => item.day === firstDay.day).bothSubmitted, false);
+    assert.equal(recent.find(item => item.day === secondDay.day).bothCompleted, false);
+    assert.equal(recent.find(item => item.day === secondDay.day).earnedBlock, false);
+
+    for (const [instant, expected] of [['2026-09-22T12:00:00Z', 1], ['2026-11-01T12:00:00Z', 2]]) {
+      await clock(instant);
+      const current = (await rpc(c)).challenge;
+      assert.equal(current.house.completedDays, expected - 1);
+      await submit(c, current.day, current.missionId, 1, { guess: 2, kindnessDone: true });
+      await submit(d, current.day, current.missionId, 1, { guess: 2, kindnessDone: true });
+      await rpc(c, 'complete', current);
+      assert.equal((await rpc(d, 'complete', current)).challenge.house.completedDays, expected);
+    }
+    const boundedHistory = await history(c);
+    assert.equal(boundedHistory.length, 30);
+    assert.equal(boundedHistory.some(item => item.day === '2026-09-22'), false);
+    assert.equal((await rpc(c)).challenge.house.completedDays, 2);
   })();
 
   await check('rotation covers 30 missions and wraps on Abu Dhabi civil dates', async () => {

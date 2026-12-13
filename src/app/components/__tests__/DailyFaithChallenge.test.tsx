@@ -10,12 +10,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DailyFaithChallenge } from "../DailyFaithChallenge";
 import {
   dailyFaithChallengeApi,
+  type DailyFaithChallengeHistoryItem,
   type DailyFaithChallengeState,
 } from "../../utils/dailyFaithChallengeApi";
 import { setCurrentLanguage } from "../../utils/languageStore";
 import { getFaithQuestVisuals } from "../../data/faithQuestVisuals";
 import { DAILY_FAITH_CHALLENGE_TIME_ZONE } from "../../utils/dailyFaithChallengeTime";
 import { formatUiDateTime } from "../../utils/uiDateTime";
+
+vi.mock('../FaithRecovery', () => ({ FaithRecoveryPanel: () => null }));
+const recoveryControl = vi.hoisted(() => ({ saving: false }));
+vi.mock('../../hooks/useFaithRecovery', () => ({ useFaithRecovery: () => ({ state: null, saving: recoveryControl.saving }) }));
 
 vi.mock("../../utils/dailyFaithChallengeApi", () => ({
   dailyFaithChallengeApi: {
@@ -84,6 +89,7 @@ const close = async () => {
 
 describe("daily Together in Faith card", () => {
   beforeEach(() => {
+    recoveryControl.saving = false;
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-17T12:00:00Z"));
     vi.clearAllMocks();
@@ -747,6 +753,56 @@ describe("daily Together in Faith card", () => {
     expect(screen.getByText("Encourage me")).toBeVisible();
   });
 
+  it.each(["en", "am", "om"] as const)("marks expired unfinished days as not completed in %s", async language => {
+    setCurrentLanguage(language);
+    const own = { choice: 0, guess: 1, submittedAt: "2026-09-16T10:00:00Z", completedAt: null };
+    const partner = { submitted: true, choice: 1, guess: 0, completed: false };
+    const past = (overrides: Partial<DailyFaithChallengeHistoryItem>): DailyFaithChallengeHistoryItem => ({
+      day: "2026-09-16", missionId: "quest-30", own: null,
+      partner: { submitted: false, completed: false }, bothSubmitted: false,
+      bothCompleted: false, earnedBlock: false, ...overrides,
+    });
+    vi.mocked(dailyFaithChallengeApi.history).mockResolvedValue([
+      past({ day: remote.day, missionId: remote.missionId, own }),
+      past({}),
+      past({ day: "2026-09-15", missionId: "quest-29", own: { ...own, guess: undefined } }),
+      past({ day: "2026-09-14", missionId: "quest-28", partner: { submitted: true, completed: false } }),
+      past({ day: "2026-09-13", missionId: "quest-27", own, partner, bothSubmitted: true }),
+      past({ day: "2026-09-12", missionId: "quest-26", own: { ...own, completedAt: "2026-09-12T11:00:00Z" }, partner, bothSubmitted: true }),
+      past({ day: "2026-09-11", missionId: "quest-25", own: { ...own, completedAt: "2026-09-11T11:00:00Z" }, partner: { ...partner, completed: true }, bothSubmitted: true, bothCompleted: true }),
+    ]);
+    render(<DailyFaithChallenge {...props()} />);
+    await advance();
+    // Opening history does not offer expired rounds as playable challenges.
+    const historyDetails = document.querySelector<HTMLDetailsElement>(".daily-faith-history")!;
+    fireEvent.click(historyDetails.querySelector("summary")!);
+    const labels = Array.from(historyDetails.querySelectorAll(".daily-faith-history-status"), node => node.textContent);
+    const expected = {
+      en: ["In progress", "Not completed", "Completed together"],
+      am: ["በሂደት ላይ", "አልተጠናቀቀም", "አብራችሁ ተጠናቅቋል"],
+      om: ["Adeemsa irra jira", "Hin xumuramne", "Waliin xumurameera"],
+    }[language];
+    expect(labels).toEqual([expected[0], ...Array(5).fill(expected[1]), expected[2]]);
+    expect(dailyFaithChallengeApi.submit).not.toHaveBeenCalled();
+    expect(dailyFaithChallengeApi.complete).not.toHaveBeenCalled();
+  });
+
+  it("expires the unfinished history label when the shared day rolls over", async () => {
+    const unfinished: DailyFaithChallengeHistoryItem = {
+      day: remote.day, missionId: remote.missionId,
+      own: { choice: 0, guess: 1, submittedAt: "2026-09-17T10:00:00Z" },
+      partner: { submitted: false, completed: false }, bothSubmitted: false,
+      bothCompleted: false, earnedBlock: false,
+    };
+    vi.mocked(dailyFaithChallengeApi.history).mockResolvedValue([unfinished]);
+    render(<DailyFaithChallenge {...props()} />);
+    await advance();
+    expect(document.querySelector(".daily-faith-history-status")).toHaveTextContent("In progress");
+    remote = { ...initial(), day: "2026-09-18", missionId: "quest-02", resetsAt: "2026-09-18T20:00:00Z" };
+    await advance(30_000);
+    expect(document.querySelector(".daily-faith-history-status")).toHaveTextContent("Not completed");
+  });
+
   it("offers house setup after completing a challenge without claiming an unearned block", async () => {
     const onOpenHouse = vi.fn();
     remote = {
@@ -803,5 +859,16 @@ describe("daily Together in Faith card", () => {
     expect(screen.getByText("Your house is complete")).toBeVisible();
     expect(screen.getByText("365 / 365 blocks")).toBeVisible();
     expect(screen.queryByText("+1 shared block")).not.toBeInTheDocument();
+  });
+
+  it('keeps the shared dialog open while a make-up save is pending', async () => {
+    remote = { ...initial(), own: { choice: 0, guess: 1, submittedAt: '2026-09-17T10:00:00Z' } };
+    const base=props(); const view=render(<DailyFaithChallenge {...base} />);
+    await advance(); click('Open today’s challenge'); await advance();
+    recoveryControl.saving=true; view.rerender(<DailyFaithChallenge {...base} />);
+    fireEvent.click(screen.getAllByRole('button',{name:'Close'})[0]); await advance(0); expect(screen.getByRole('dialog')).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'}); await advance(0); expect(screen.getByRole('dialog')).toBeVisible();
+    recoveryControl.saving=false; view.rerender(<DailyFaithChallenge {...base} />);
+    fireEvent.click(screen.getAllByRole('button',{name:'Close'})[0]); await advance(0); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
